@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import type { AdvisorProfileInfo } from "@/lib/advisor/review-service";
-import { updateAdvisorConsultationAction } from "@/app/advisor/actions";
+import { updateAdvisorProfile } from "@/lib/api/advisor";
 
 interface AdvisorProfileViewProps {
   profile: AdvisorProfileInfo;
@@ -38,17 +38,13 @@ export function AdvisorProfileView({ profile }: AdvisorProfileViewProps) {
     setIsSaving(true);
     setFeedback(null);
     try {
-      const res = await updateAdvisorConsultationAction({
+      await updateAdvisorProfile({
         phone,
         roomNumber,
         schedule,
       });
-      if (res.success) {
-        setFeedback({ type: "success", text: res.message || "Profile updated." });
-        setIsEditing(false);
-      } else {
-        setFeedback({ type: "error", text: res.error || "Update failed." });
-      }
+      setFeedback({ type: "success", text: "Advisor profile updated." });
+      setIsEditing(false);
     } catch (err) {
       setFeedback({
         type: "error",

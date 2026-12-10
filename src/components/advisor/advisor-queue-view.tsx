@@ -20,9 +20,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  fetchAdvisorQueueAction,
-} from "@/app/advisor/queue/actions";
+import { fetchAdvisorQueue } from "@/lib/api/advisor";
+import { toAdvisorQueueData } from "@/lib/api/mappers";
 import type {
   AdvisorQueueData,
 } from "@/lib/advisor/queue-service";
@@ -63,14 +62,10 @@ export function AdvisorQueueView({ initialData }: AdvisorQueueViewProps) {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await fetchAdvisorQueueAction(newSemId);
-      if (res.success && res.data) {
-        setData(res.data);
-      } else {
-        setError(res.error || "Failed to update semester queue.");
-      }
-    } catch {
-      setError("An unexpected error occurred while loading semester data.");
+      const res = await fetchAdvisorQueue(newSemId);
+      setData(toAdvisorQueueData(res));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update semester queue.");
     } finally {
       setIsLoading(false);
     }
@@ -81,14 +76,10 @@ export function AdvisorQueueView({ initialData }: AdvisorQueueViewProps) {
     setIsRefreshing(true);
     setError(null);
     try {
-      const res = await fetchAdvisorQueueAction(selectedSemesterId);
-      if (res.success && res.data) {
-        setData(res.data);
-      } else {
-        setError(res.error || "Failed to refresh application queue.");
-      }
-    } catch {
-      setError("An unexpected error occurred while refreshing.");
+      const res = await fetchAdvisorQueue(selectedSemesterId);
+      setData(toAdvisorQueueData(res));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to refresh application queue.");
     } finally {
       setIsRefreshing(false);
     }

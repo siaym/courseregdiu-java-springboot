@@ -28,10 +28,7 @@ import {
   Phone,
   Clock,
 } from "lucide-react";
-import {
-  finalizeAdvisorReviewAction,
-  reassignAdviseeSectionAction,
-} from "@/app/advisor/actions";
+import { approveStudentApplication, reassignApplicationSection, rejectStudentApplication } from "@/lib/api/advisor";
 import type { AdvisorReviewDetail } from "@/lib/advisor/review-service";
 
 export interface AdvisorReviewViewProps {
@@ -87,13 +84,8 @@ export function AdvisorReviewView({ detail }: AdvisorReviewViewProps) {
     if (currentSectionId === newSectionId) return;
     setToastMessage(null);
 
-    const res = await reassignAdviseeSectionAction({
-      registrationId: detail.registration.id,
-      currentSectionId,
-      newSectionId,
-    });
-
-    if (res.success) {
+    try {
+      await reassignApplicationSection(detail.registration.id, itemId, newSectionId);
       setItems((prev) =>
         prev.map((it) => {
           if (it.itemId !== itemId) return it;
@@ -102,12 +94,12 @@ export function AdvisorReviewView({ detail }: AdvisorReviewViewProps) {
         })
       );
       setToastMessage({
-        text: res.message || "Section reassigned successfully.",
+        text: "Section reassigned successfully.",
         type: "success",
       });
-    } else {
+    } catch (err) {
       setToastMessage({
-        text: res.error || "Failed to reassign section.",
+        text: err instanceof Error ? err.message : "Failed to reassign section.",
         type: "destructive",
       });
     }
@@ -123,31 +115,28 @@ export function AdvisorReviewView({ detail }: AdvisorReviewViewProps) {
         : advisorNotes.trim();
 
     try {
-      const res = await finalizeAdvisorReviewAction({
-        registrationId: detail.registration.id,
-        action,
-        notes: finalNotes,
-      });
-
-      if (res.success) {
-        setCurrentStatus(action === "approve" ? "approved" : "rejected");
-        setIsApproveOpen(false);
-        setIsRejectOpen(false);
-        setToastMessage({
-          text: `${res.message || "Determination recorded."} Returning to Application Center...`,
-          type: "success",
-        });
-        router.refresh();
-        setTimeout(() => {
-          router.push("/advisor/queue");
-        }, 700);
+      if (action === "approve") {
+        await approveStudentApplication(detail.registration.id, finalNotes);
       } else {
-        setToastMessage({
-          text: res.error || "Failed to finalize decision.",
-          type: "destructive",
-        });
+        await rejectStudentApplication(detail.registration.id, finalNotes);
       }
+
+      setCurrentStatus(action === "approve" ? "approved" : "rejected");
+      setIsApproveOpen(false);
+      setIsRejectOpen(false);
+      setToastMessage({
+        text: `${action === "approve" ? "Application approved." : "Application rejected."} Returning to Application Center...`,
+        type: "success",
+      });
+      router.refresh();
+      setTimeout(() => {
+        router.push("/advisor/queue");
+      }, 700);
     } catch (err) {
+      setToastMessage({
+        text: err instanceof Error ? err.message : "Failed to finalize decision.",
+        type: "destructive",
+      });
       setToastMessage({
         text: err instanceof Error ? err.message : "Request failed.",
         type: "destructive",

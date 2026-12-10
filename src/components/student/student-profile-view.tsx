@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import type { Database } from "@/types/database";
 import type { AssignedAdvisorSummary } from "@/lib/student/student-data-service";
-import { updateStudentPhoneAction } from "@/app/student/actions";
+import { updateStudentPhone } from "@/lib/api/student";
 
 interface StudentProfileViewProps {
   profile: Database["public"]["Tables"]["profiles"]["Row"];
@@ -55,13 +55,9 @@ export function StudentProfileView({
     setIsSaving(true);
     setFeedback(null);
     try {
-      const res = await updateStudentPhoneAction(phone);
-      if (res.success) {
-        setFeedback({ type: "success", text: "Contact phone updated." });
-        setIsEditingPhone(false);
-      } else {
-        setFeedback({ type: "error", text: res.error || "Failed to update phone." });
-      }
+      await updateStudentPhone(phone);
+      setFeedback({ type: "success", text: "Contact phone updated." });
+      setIsEditingPhone(false);
     } catch (err) {
       setFeedback({
         type: "error",

@@ -1,27 +1,19 @@
 import { AppShell } from "@/components/shell/app-shell";
-import { requireAdmin } from "@/lib/auth/roles";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { AuditLogsView } from "@/components/admin/audit-logs-view";
-import type { AdminAuditLogRow } from "@/lib/admin/admin-service";
+import { requireBackendAdmin, serverApiGet } from "@/lib/api/server-client";
+import { toAuditLogRow } from "@/lib/api/admin-mappers";
+import { toAppShellUser, toProfileRow } from "@/lib/api/mappers";
+import type { AdminDashboardStats } from "@/lib/api/admin";
 
 export default async function AdminAuditPage() {
-  const { user, profile } = await requireAdmin("/admin/audit");
+  const { token, user } = await requireBackendAdmin("/admin/audit");
+  const rawLogs = await serverApiGet<AdminDashboardStats["recentAuditLogs"]>("/api/admin/audit", token);
 
-  let logs: AdminAuditLogRow[] = [];
-  try {
-    const supabase = await getSupabaseServerClient();
-    const { data } = await supabase
-      .from("admin_audit_logs")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(200);
-    logs = (data || []) as AdminAuditLogRow[];
-  } catch {
-    // Empty fallback
-  }
+  const profile = toProfileRow(user);
+  const logs = (rawLogs || []).map(toAuditLogRow);
 
   return (
-    <AppShell user={user} profile={profile}>
+    <AppShell user={toAppShellUser(profile)} profile={profile}>
       <AuditLogsView logs={logs} />
     </AppShell>
   );

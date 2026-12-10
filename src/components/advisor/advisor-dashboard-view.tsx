@@ -16,7 +16,8 @@ import {
 } from "lucide-react";
 import type { AdvisorQueueData } from "@/lib/advisor/queue-service";
 import type { Database } from "@/types/database";
-import { fetchAdvisorQueueAction } from "@/app/advisor/queue/actions";
+import { fetchAdvisorQueue } from "@/lib/api/advisor";
+import { toAdvisorQueueData } from "@/lib/api/mappers";
 
 interface AdvisorDashboardViewProps {
   profile: Database["public"]["Tables"]["profiles"]["Row"];
@@ -50,10 +51,8 @@ export function AdvisorDashboardView({
     setSelectedSemesterId(newSemesterId);
     setIsSwitchingTerm(true);
     try {
-      const res = await fetchAdvisorQueueAction(newSemesterId);
-      if (res.success && res.data) {
-        setData(res.data);
-      }
+      const res = await fetchAdvisorQueue(newSemesterId);
+      setData(toAdvisorQueueData(res));
     } finally {
       setIsSwitchingTerm(false);
     }

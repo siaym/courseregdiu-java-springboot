@@ -1,14 +1,11 @@
 import { AppShell } from "@/components/shell/app-shell";
-import { requireOnboarded } from "@/lib/auth/roles";
 import { UnifiedCoursesWorkspace } from "@/components/student/unified-courses-workspace";
-import {
-  getBatchSemesterCourses,
-  getAllActiveCatalogCourses,
-  normalizeBatch,
-} from "@/lib/curriculum/batch-course-service";
-import { getStudentPaymentClearance } from "@/lib/payment/payment-service";
-import { getStudentRegistrationDetail } from "@/lib/student/student-data-service";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { requireBackendStudent, serverApiGet } from "@/lib/api/server-client";
+import { toAppShellUser, toPaymentClearanceRecord, toProfileRow } from "@/lib/api/mappers";
+import type { BackendCourseDto } from "@/lib/api/courses";
+import type { BackendStudentDashboard } from "@/lib/api/student";
+import type { ExtendedCourse } from "@/lib/mock/data";
+import type { StudentRegistrationDetail } from "@/lib/student/student-data-service";
 
 export interface StudentSemesterOption {
   id: string;
@@ -17,134 +14,95 @@ export interface StudentSemesterOption {
 }
 
 export default async function CoursesPage() {
-  const { user, profile } = await requireOnboarded("/courses");
+  const { token, user } = await requireBackendStudent("/courses");
 
-  let activeSemesterId = "";
-  let activeSemesterName = "Active Semester";
-  let registrationWindowLabel = "Open for Registration";
-  let semesterOptions: StudentSemesterOption[] = [];
-
-  try {
-    const supabase = await getSupabaseServerClient();
-    const { data: semRows } = await supabase
-      .from("semesters")
-      .select("id, name, season, year, is_active, is_archived, registration_starts_at, registration_ends_at")
-      .eq("is_archived", false)
-      .order("year", { ascending: false });
-
-    if (semRows && semRows.length > 0) {
-      const list = semRows as Array<{
+  const [dashboard, semesters, allCourses] = await Promise.all([
+    serverApiGet<BackendStudentDashboard>("/api/student/dashboard", token),
+    serverApiGet<
+      Array<{
         id: string;
-        name?: string | null;
-        season: string;
-        year: number;
-        is_active: boolean;
-        registration_starts_at?: string | null;
-        registration_ends_at?: string | null;
-      }>;
-      semesterOptions = list.map((s) => ({
-        id: s.id,
-        label: s.name || `${s.season.charAt(0).toUpperCase() + s.season.slice(1)} ${s.year}`,
-        isActive: s.is_active,
-      }));
-      const activeSem = list.find((s) => s.is_active) || list[0];
-      activeSemesterId = activeSem.id;
-      activeSemesterName =
-        activeSem.name ||
-        `${activeSem.season.charAt(0).toUpperCase() + activeSem.season.slice(1)} ${activeSem.year}`;
-      if (activeSem.registration_starts_at && activeSem.registration_ends_at) {
-        const start = new Date(activeSem.registration_starts_at).toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-        });
-        const end = new Date(activeSem.registration_ends_at).toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        });
-        registrationWindowLabel = `${start} – ${end}`;
-      }
-    }
-  } catch {
-    // Graceful degradation
-  }
+        label: string;
+        isActive: boolean;
+      }>
+    >("/api/courses/semesters", token),
+    serverApiGet<BackendCourseDto[]>(
+      `/api/courses?batch=${encodeURIComponent(user.batch || "60")}`,
+      token
+    ),
+  ]);
 
-  const studentBatch = normalizeBatch(profile.batch || "72");
-  const [batchCourseRecords, allCatalogCourses, paymentClearance, dbRegistration, dbSections] =
-    await Promise.all([
-      activeSemesterId ? getBatchSemesterCourses(activeSemesterId, studentBatch) : Promise.resolve([]),
-      getAllActiveCatalogCourses(),
-      activeSemesterId ? getStudentPaymentClearance(profile.id, activeSemesterId) : Promise.resolve(null),
-      activeSemesterId
-        ? getStudentRegistrationDetail(profile.id, activeSemesterId, activeSemesterName)
-        : Promise.resolve(null),
-      (async () => {
-        if (!activeSemesterId) return [];
-        try {
-          const supabase = await getSupabaseServerClient();
-          const { data } = await supabase
-            .from("sections")
-            .select(
-              "id, course_id, section_name, semester_id, capacity, enrolled_count, room, schedule, instructor_name, created_at"
-            )
-            .eq("semester_id", activeSemesterId);
-          return (data || []) as Array<{
-            id: string;
-            course_id: string;
-            section_name: string;
-            semester_id: string;
-            capacity: number;
-            enrolled_count: number;
-            room: string | null;
-            schedule: import("@/types/database").ScheduleSlot[];
-            instructor_name: string | null;
-            created_at: string;
-          }>;
-        } catch {
-          return [];
-        }
-      })(),
-    ]);
+  const profile = toProfileRow(dashboard?.profile || user);
+  const activeSemesterId = dashboard?.activeSemester?.id || "";
+  const activeSemesterName = dashboard?.activeSemester?.label || "Active Semester";
+  const registrationWindowLabel = dashboard?.registrationWindowLabel || "Open for Registration";
+  const semesterOptions: StudentSemesterOption[] = (semesters || []).map((s) => ({
+    id: s.id,
+    label: s.label,
+    isActive: s.isActive,
+  }));
 
-  const eligibleCourses = batchCourseRecords.map((r) => r.course);
+  const mapCourseRow = (c: BackendCourseDto): ExtendedCourse => ({
+    id: c.id,
+    code: c.code,
+    title: c.title,
+    credits: c.credits,
+    department_code: c.departmentCode,
+    prerequisite_codes: [],
+    syllabus_url: null,
+    category: (c.category as ExtendedCourse["category"]) || "Core",
+    theory_credits: c.theoryCredits,
+    lab_credits: c.labCredits,
+    specialization_group: c.specializationGroup,
+    description: c.description,
+    is_active: true,
+    created_at: new Date().toISOString(),
+  });
 
-  const initialActiveRegistration = dbRegistration
+  const catalogCourses = (allCourses || []).map(mapCourseRow);
+  const eligibleCourses = (allCourses || []).filter((c) => c.eligibleForBatch).map(mapCourseRow);
+  const initialCourses = eligibleCourses.length > 0 ? eligibleCourses : catalogCourses;
+
+  const existingRegistration = dashboard?.currentRegistration
     ? {
-        id: dbRegistration.id,
-        status: dbRegistration.status,
-        previous_section: dbRegistration.previousSection || "",
-        desired_section: dbRegistration.desiredSection || "",
-        reference_id: dbRegistration.referenceId || "",
-        submitted_at: dbRegistration.submittedAt || "",
-        advisor_notes: dbRegistration.advisorNotes,
-        courses: dbRegistration.courses.map((c) => ({
-          courseId: c.courseId,
-          courseCode: c.courseCode,
-          courseTitle: c.courseTitle,
-          credits: c.credits,
-          sectionId: c.sectionId,
-          sectionName: c.sectionName,
-          courseType: c.courseType,
+        id: dashboard.currentRegistration.id,
+        status: dashboard.currentRegistration.status,
+        previous_section: dashboard.currentRegistration.previousSection || "",
+        desired_section: dashboard.currentRegistration.desiredSection || "",
+        reference_id: dashboard.currentRegistration.paymentReference || "",
+        submitted_at: dashboard.currentRegistration.submittedAt || "",
+        totalCredits: Number(dashboard.currentRegistration.totalCredits) || 0,
+        generalCourseCount: dashboard.currentRegistration.generalCourseCount,
+        retakeCourseCount: dashboard.currentRegistration.retakeCourseCount,
+        courses: dashboard.currentRegistration.items.map((item) => ({
+          courseId: item.courseId,
+          courseCode: item.courseCode,
+          courseTitle: item.courseTitle,
+          credits: Number(item.credits) || 0,
+          sectionId: item.sectionId || "",
+          sectionName: item.sectionName,
+          courseType: item.courseType,
         })),
-        totalCredits: dbRegistration.totalCredits,
-        generalCourseCount: dbRegistration.generalCourseCount,
-        retakeCourseCount: dbRegistration.retakeCourseCount,
       }
     : null;
 
+  const paymentClearance = toPaymentClearanceRecord(dashboard, profile);
+
   return (
-    <AppShell user={user} profile={profile} activeSemesterLabel={activeSemesterName}>
+    <AppShell
+      user={toAppShellUser(profile)}
+      profile={profile}
+      activeSemesterLabel={activeSemesterName}
+    >
       <UnifiedCoursesWorkspace
-        initialProfile={profile}
-        initialActiveRegistration={initialActiveRegistration}
-        eligibleCourses={eligibleCourses}
-        allCatalogCourses={allCatalogCourses}
-        initialSections={dbSections}
+        eligibleCourses={initialCourses}
+        allCatalogCourses={catalogCourses}
         semesters={semesterOptions}
         activeSemesterId={activeSemesterId}
-        studentBatch={studentBatch}
+        studentBatch={profile.batch || "60"}
         activeSemesterName={activeSemesterName}
         registrationWindowLabel={registrationWindowLabel}
+        initialProfile={profile}
+        initialActiveRegistration={existingRegistration}
         paymentClearance={paymentClearance}
       />
     </AppShell>

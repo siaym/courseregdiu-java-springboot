@@ -1,41 +1,43 @@
 import { AppShell } from "@/components/shell/app-shell";
-import { requireAdmin } from "@/lib/auth/roles";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { RosterImportWizard } from "@/components/admin/roster-import-wizard";
-import type {
-  DepartmentRow,
-  RosterImportRow,
-  SemesterRow,
-} from "@/lib/admin/admin-service";
+import { requireBackendAdmin, serverApiGet } from "@/lib/api/server-client";
+import { toAppShellUser, toProfileRow } from "@/lib/api/mappers";
+import type { DepartmentRow, SemesterRow } from "@/lib/admin/admin-service";
 
 export default async function AdminImportPage() {
-  const { user, profile } = await requireAdmin("/admin/import");
+  const { token, user } = await requireBackendAdmin("/admin/import");
+  const [semesters, departments] = await Promise.all([
+    serverApiGet<Array<Record<string, unknown>>>("/api/admin/semesters", token),
+    serverApiGet<Array<Record<string, unknown>>>("/api/admin/departments", token),
+  ]);
 
-  let semesters: SemesterRow[] = [];
-  let departments: DepartmentRow[] = [];
-  let recentImports: RosterImportRow[] = [];
+  const now = new Date().toISOString();
+  const profile = toProfileRow(user);
 
-  try {
-    const supabase = await getSupabaseServerClient();
-    const [semRes, deptRes, impRes] = await Promise.all([
-      supabase.from("semesters").select("*").order("year", { ascending: false }),
-      supabase.from("departments").select("*").order("code", { ascending: true }),
-      supabase.from("advisor_roster_imports").select("*").order("created_at", { ascending: false }).limit(10),
-    ]);
-    semesters = (semRes.data || []) as SemesterRow[];
-    departments = (deptRes.data || []) as DepartmentRow[];
-    recentImports = (impRes.data || []) as RosterImportRow[];
-  } catch {
-    // Handled gracefully with empty lists
-  }
+  const semRows: SemesterRow[] = (semesters || []).map((s) => ({
+    id: String(s.id),
+    year: Number(s.year) || 2027,
+    season: String(s.season || "spring") as SemesterRow["season"],
+    name: String(s.name || s.label || "Spring 2027"),
+    code: null,
+    is_active: Boolean(s.isActive),
+    is_archived: false,
+    registration_starts_at: null,
+    registration_ends_at: null,
+    created_at: now,
+  }));
+
+  const deptRows: DepartmentRow[] = (departments || []).map((d) => ({
+    id: String(d.id),
+    code: String(d.code),
+    name: String(d.name),
+    faculty: String(d.faculty),
+    created_at: now,
+  }));
 
   return (
-    <AppShell user={user} profile={profile}>
-      <RosterImportWizard
-        semesters={semesters}
-        departments={departments}
-        recentImports={recentImports}
-      />
+    <AppShell user={toAppShellUser(profile)} profile={profile}>
+      <RosterImportWizard semesters={semRows} departments={deptRows} recentImports={[]} />
     </AppShell>
   );
 }

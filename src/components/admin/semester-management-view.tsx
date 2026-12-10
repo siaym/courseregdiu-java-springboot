@@ -4,12 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Plus, CheckCircle2, Archive, AlertCircle, X, FastForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  createSemesterAction,
-  setActiveSemesterAction,
-  archiveSemesterAction,
-  advanceToNextSemesterAction,
-} from "@/app/admin/semesters/actions";
+import { adminApi } from "@/lib/api/admin";
 import type { SemesterRow } from "@/lib/admin/admin-service";
 
 export interface SemesterWithStats extends SemesterRow {
@@ -51,47 +46,65 @@ export function SemesterManagementView({
   const handleAdvanceTerm = async () => {
     setError(null);
     setAdvancing(true);
-    const res = await advanceToNextSemesterAction();
-    setAdvancing(false);
-    if (!res.success) {
-      setError(res.error || "Failed to advance to next term.");
-      return;
+    try {
+      const season = activeSemester?.season || "spring";
+      const year = activeSemester?.year || new Date().getFullYear();
+      const nextSeason = season === "spring" ? "summer" : season === "summer" ? "fall" : "spring";
+      const nextYear = season === "fall" ? year + 1 : year;
+      const nextName = `${nextSeason.charAt(0).toUpperCase() + nextSeason.slice(1)} ${nextYear}`;
+      await adminApi.advanceSemester({
+        year: nextYear,
+        season: nextSeason,
+      });
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to advance to next term.");
+    } finally {
+      setAdvancing(false);
     }
-    router.refresh();
   };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSaving(true);
-    const res = await createSemesterAction(form);
-    setSaving(false);
-    if (!res.success) {
-      setError(res.error || "Failed to create semester.");
-      return;
+    try {
+      await adminApi.createSemester({
+        code: form.code,
+        name: form.name,
+        year: form.year,
+        season: form.season,
+        isActive: form.isActive,
+        registrationStartsAt: form.registrationStartsAt ? new Date(form.registrationStartsAt).toISOString() : null,
+        registrationEndsAt: form.registrationEndsAt ? new Date(form.registrationEndsAt).toISOString() : null,
+      });
+      setModalOpen(false);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create semester.");
+    } finally {
+      setSaving(false);
     }
-    setModalOpen(false);
-    router.refresh();
   };
 
   const handleActivate = async (id: string) => {
     setError(null);
-    const res = await setActiveSemesterAction(id);
-    if (!res.success) {
-      setError(res.error || "Failed to activate semester.");
-      return;
+    try {
+      await adminApi.activateSemester(id);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to activate semester.");
     }
-    router.refresh();
   };
 
   const handleArchive = async (id: string) => {
     setError(null);
-    const res = await archiveSemesterAction(id);
-    if (!res.success) {
-      setError(res.error || "Failed to archive semester.");
-      return;
+    try {
+      await adminApi.archiveSemester(id);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to archive semester.");
     }
-    router.refresh();
   };
 
   return (

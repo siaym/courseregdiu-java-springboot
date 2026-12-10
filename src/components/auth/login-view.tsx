@@ -7,11 +7,10 @@ import {
 } from "lucide-react";
 import { DiuLogo } from "@/components/brand/diu-logo";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { EmailSignInForm } from "@/components/auth/email-sign-in-form";
+import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { getCurrentUser, getCurrentProfile } from "@/lib/auth/roles";
-import { isEmailAuthEnabled } from "@/lib/settings/system-settings";
+import { getServerJwt, serverApiGet, type BackendUserMe } from "@/lib/api/server-client";
 
 export interface LoginPageProps {
   searchParams?: Promise<{
@@ -37,17 +36,16 @@ export async function LoginPageView({ searchParams, emailAuthEnabled: propEmailA
   const error = params.error;
   const returnTo = params.returnTo || "/dashboard";
 
-  // If already authenticated, redirect away from login
-  const user = await getCurrentUser();
-  if (user) {
-    const profile = await getCurrentProfile(user);
-    if (profile?.role === "advisor" || profile?.role === "department_head" || profile?.role === "admin") {
-      redirect("/advisor");
+  // If already authenticated with Spring Boot JWT, redirect away from login
+  const token = await getServerJwt();
+  if (token) {
+    const profile = await serverApiGet<BackendUserMe>("/api/auth/me", token);
+    if (profile) {
+      if (profile.role === "admin") redirect("/admin");
+      if (profile.role === "advisor") redirect("/advisor");
+      redirect(profile.onboardingCompleted ? "/dashboard" : "/onboarding");
     }
-    redirect(profile?.onboarding_completed ? "/dashboard" : "/onboarding");
   }
-
-  const emailAuthActive = propEmailAuth !== undefined ? propEmailAuth : await isEmailAuthEnabled();
 
   return (
     <div className="min-h-screen flex flex-col justify-center items-center p-4 bg-[#0b0f19] text-slate-100">
@@ -107,44 +105,31 @@ export async function LoginPageView({ searchParams, emailAuthEnabled: propEmailA
               <CardTitle className="text-base font-semibold text-white">
                 Institutional Sign In
               </CardTitle>
-              {emailAuthActive && (
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-800 text-emerald-400 font-semibold">
-                  Google + Email Auth Active
-                </span>
-              )}
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-800 text-emerald-400 font-semibold">
+                Spring Boot JWT Auth
+              </span>
             </div>
             <CardDescription className="text-xs text-[#8e9db2]">
-              Authenticate using your university Google account or authorized DIU email.
+              Sign in with your DIU student or advisor email and password.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {/* Primary Option: Google OAuth */}
             <GoogleSignInButton redirectTo={returnTo} />
-
-            {/* Email Authentication Section (Admin Controlled) */}
-            {emailAuthActive ? (
-              <div className="space-y-3 pt-2">
-                <div className="relative my-2">
-                  <div className="absolute inset-0 flex items-center">
-                    <span className="w-full border-t border-[#1c263c]" />
-                  </div>
-                  <div className="relative flex justify-center text-[10px] uppercase">
-                    <span className="bg-[#121827] px-2 text-[#8e9db2] font-semibold tracking-wider">
-                      Or sign in with email
-                    </span>
-                  </div>
-                </div>
-
-                <EmailSignInForm redirectTo={returnTo} />
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <span className="w-full border-t border-[#1c263c]" />
               </div>
-            ) : (
-              <div className="pt-2 text-center text-[11px] text-[#8e9db2] border-t border-[#1c263c]/60">
-                <span className="inline-flex items-center gap-1.5 text-slate-400">
-                  <ShieldCheck className="h-3 w-3 text-emerald-400" />
-                  Institutional Google SSO (@diu.edu.bd) exclusively active.
-                </span>
+              <div className="relative flex justify-center text-[10px] uppercase tracking-wider">
+                <span className="bg-[#121827] px-2 text-[#8e9db2]">Or sign in with email</span>
               </div>
-            )}
+            </div>
+            <EmailSignInForm redirectTo={returnTo} />
+            <div className="pt-2 text-center text-[11px] text-[#8e9db2] border-t border-[#1c263c]/60">
+              <span className="inline-flex items-center gap-1.5 text-slate-400">
+                <ShieldCheck className="h-3 w-3 text-emerald-400" />
+                Secured by Spring Security &amp; BCrypt JWT Authentication
+              </span>
+            </div>
           </CardContent>
         </Card>
 

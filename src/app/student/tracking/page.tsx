@@ -1,36 +1,62 @@
 import { AppShell } from "@/components/shell/app-shell";
-import { requireOnboarded } from "@/lib/auth/roles";
 import { RegistrationTrackingView } from "@/components/student/registration-tracking-view";
-import {
-  getActiveSemesterInfo,
-  getStudentAssignedAdvisor,
-  getStudentRegistrationDetail,
-} from "@/lib/student/student-data-service";
-import { getStudentPaymentClearance } from "@/lib/payment/payment-service";
+import { requireBackendStudent, serverApiGet } from "@/lib/api/server-client";
+import { toAppShellUser, toPaymentClearanceRecord, toProfileRow } from "@/lib/api/mappers";
+import type { BackendStudentDashboard } from "@/lib/api/student";
+import type { StudentRegistrationDetail } from "@/lib/student/student-data-service";
 
 export default async function StudentTrackingPage() {
-  const { user, profile } = await requireOnboarded("/student/tracking");
-  const semester = await getActiveSemesterInfo();
+  const { token, user } = await requireBackendStudent("/student/tracking");
+  const dashboard = await serverApiGet<BackendStudentDashboard>("/api/student/dashboard", token);
 
-  const [registration, assignedAdvisor, paymentClearance] = await Promise.all([
-    semester.id
-      ? getStudentRegistrationDetail(profile.id, semester.id, semester.label)
-      : Promise.resolve(null),
-    semester.id
-      ? getStudentAssignedAdvisor(profile.id, profile.diu_id, semester.id)
-      : Promise.resolve(null),
-    semester.id
-      ? getStudentPaymentClearance(profile.id, semester.id)
-      : Promise.resolve(null),
-  ]);
+  const profile = toProfileRow(dashboard?.profile || user);
+  const semesterLabel = dashboard?.activeSemester?.label || "Active Semester";
+
+  const registration: StudentRegistrationDetail | null = dashboard?.currentRegistration
+    ? {
+        id: dashboard.currentRegistration.id,
+        semesterId: dashboard.currentRegistration.semesterId,
+        semesterLabel: dashboard.currentRegistration.semesterLabel,
+        status: dashboard.currentRegistration.status,
+        previousSection: dashboard.currentRegistration.previousSection,
+        desiredSection: dashboard.currentRegistration.desiredSection,
+        referenceId: dashboard.currentRegistration.paymentReference,
+        submittedAt: dashboard.currentRegistration.submittedAt,
+        reviewedAt: dashboard.currentRegistration.reviewedAt,
+        advisorNotes: dashboard.currentRegistration.advisorNotes,
+        totalCredits: dashboard.currentRegistration.totalCredits,
+        generalCourseCount: dashboard.currentRegistration.generalCourseCount,
+        retakeCourseCount: dashboard.currentRegistration.retakeCourseCount,
+        courses: dashboard.currentRegistration.items.map((item) => ({
+          itemId: item.itemId,
+          courseId: item.courseId,
+          courseCode: item.courseCode,
+          courseTitle: item.courseTitle,
+          credits: item.credits,
+          sectionId: item.sectionId || item.itemId,
+          sectionName: item.sectionName,
+          room: item.room,
+          instructorName: item.instructorName,
+          schedule: item.schedule || [],
+          courseType: item.courseType,
+          itemStatus: item.itemStatus,
+        })),
+      }
+    : null;
+
+  const paymentClearance = toPaymentClearanceRecord(dashboard, profile);
 
   return (
-    <AppShell user={user} profile={profile} activeSemesterLabel={semester.label}>
+    <AppShell
+      user={toAppShellUser(profile)}
+      profile={profile}
+      activeSemesterLabel={semesterLabel}
+    >
       <RegistrationTrackingView
         profile={profile}
-        semesterLabel={semester.label}
+        semesterLabel={semesterLabel}
         registration={registration}
-        assignedAdvisor={assignedAdvisor}
+        assignedAdvisor={dashboard?.assignedAdvisor || null}
         paymentClearance={paymentClearance}
       />
     </AppShell>

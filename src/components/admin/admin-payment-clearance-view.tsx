@@ -15,11 +15,8 @@ import {
   Check,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  updatePaymentClearanceStatusAction,
-  listPaymentClearancesAction,
-  getPaymentAuditTrailAction,
-} from "@/app/admin/actions";
+import { adminApi } from "@/lib/api/admin";
+import { toPaymentClearanceRecords } from "@/lib/api/admin-mappers";
 import type {
   PaymentClearanceRecord,
   PaymentAuditRecord,
@@ -92,37 +89,27 @@ export function AdminPaymentClearanceView({
     setFeedback(null);
 
     try {
-      const res = await updatePaymentClearanceStatusAction(
-        editingStudent.studentId,
+      await adminApi.updatePayment({
+        studentId: editingStudent.studentId,
         semesterId,
-        newStatus,
-        adminNotes
-      );
-
-      if (!res.success) {
-        setFeedback({ text: res.error || "Failed to update payment clearance.", type: "warning" });
-        setIsSubmitting(false);
-        return;
-      }
+        status: newStatus,
+        notes: adminNotes,
+      });
 
       setFeedback({
         text: `Successfully updated payment clearance for ${editingStudent.studentName} to "${newStatus.replace("_", " ")}".`,
         type: "success",
       });
 
-      // Reload records & audit
-      const updatedList = await listPaymentClearancesAction(semesterId);
-      if (updatedList.success && updatedList.records) {
-        setRecords(updatedList.records);
-      }
-      const updatedAudit = await getPaymentAuditTrailAction(undefined, semesterId);
-      if (updatedAudit.success && updatedAudit.records) {
-        setAuditTrail(updatedAudit.records);
-      }
+      const updatedList = await adminApi.getPayments(semesterId);
+      setRecords(toPaymentClearanceRecords(updatedList));
 
       setEditingStudent(null);
-    } catch {
-      setFeedback({ text: "Server error occurred while updating status.", type: "warning" });
+    } catch (err) {
+      setFeedback({
+        text: err instanceof Error ? err.message : "Server error occurred while updating status.",
+        type: "warning",
+      });
     } finally {
       setIsSubmitting(false);
     }

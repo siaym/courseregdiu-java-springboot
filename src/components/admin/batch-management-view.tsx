@@ -15,11 +15,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  createBatchAction,
-  updateBatchAction,
-  toggleBatchActiveAction,
-} from "@/app/admin/batches/actions";
+import { adminApi } from "@/lib/api/admin";
 import type { BatchDirectoryItem, DepartmentRow, RegisteredStudentItem } from "@/lib/admin/admin-service";
 
 interface BatchManagementViewProps {
@@ -115,18 +111,26 @@ export function BatchManagementView({
     setFormError(null);
     setSaving(true);
 
-    const res = editingBatch
-      ? await updateBatchAction({ id: editingBatch.id, ...formState })
-      : await createBatchAction(formState);
-
-    setSaving(false);
-    if (!res.success) {
-      setFormError(res.error || "Failed to save batch.");
-      return;
+    try {
+      if (editingBatch) {
+        await adminApi.updateBatch(editingBatch.id, {
+          name: formState.batchLabel || `Batch ${formState.batchNumber}`,
+          active: formState.isActive,
+        });
+      } else {
+        await adminApi.createBatch({
+          code: formState.batchNumber || formState.batchLabel,
+          name: formState.batchLabel || `Batch ${formState.batchNumber}`,
+          departmentCode: formState.departmentCode || "CSE",
+        });
+      }
+      setFormOpen(false);
+      router.refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to save batch.");
+    } finally {
+      setSaving(false);
     }
-
-    setFormOpen(false);
-    router.refresh();
   };
 
   const handleToggle = async (e: React.FormEvent) => {
@@ -134,22 +138,16 @@ export function BatchManagementView({
     if (!toggleTarget) return;
     setToggleError(null);
     setToggling(true);
-
-    const res = await toggleBatchActiveAction({
-      id: toggleTarget.id,
-      isActive: !toggleTarget.is_active,
-      reason: toggleReason,
-    });
-
-    setToggling(false);
-    if (!res.success) {
-      setToggleError(res.error || "Failed to update batch status.");
-      return;
+    try {
+      await adminApi.updateBatch(toggleTarget.id, { active: !toggleTarget.is_active });
+      setToggleTarget(null);
+      setToggleReason("");
+      router.refresh();
+    } catch (err) {
+      setToggleError(err instanceof Error ? err.message : "Failed to update batch status.");
+    } finally {
+      setToggling(false);
     }
-
-    setToggleTarget(null);
-    setToggleReason("");
-    router.refresh();
   };
 
   return (

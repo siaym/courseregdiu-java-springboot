@@ -14,16 +14,8 @@ import {
   Shield,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  MOCK_COURSES,
-  ACTIVE_MOCK_SEMESTER_LABEL,
-  type ExtendedCourse,
-} from "@/lib/mock/data";
-import {
-  addCourseToBatchAction,
-  removeCourseFromBatchAction,
-  getBatchCoursesAction,
-} from "@/app/admin/actions";
+import type { ExtendedCourse } from "@/lib/mock/data";
+import { adminApi } from "@/lib/api/admin";
 import type { BatchSemesterCourseRecord } from "@/lib/curriculum/batch-course-service";
 
 interface AdminBatchCourseStudioProps {
@@ -42,11 +34,63 @@ export function AdminBatchCourseStudio({
   const [configuredCourses, setConfiguredCourses] = React.useState<BatchSemesterCourseRecord[]>(initialRecords);
 
   const [catalogSearch, setCatalogSearch] = React.useState("");
+  const [catalogCourses, setCatalogCourses] = React.useState<ExtendedCourse[]>([]);
   const [feedback, setFeedback] = React.useState<{ text: string; type: "success" | "warning" } | null>(null);
   const [isUpdating, setIsUpdating] = React.useState(false);
 
+  React.useEffect(() => {
+    adminApi
+      .getCourses()
+      .then((list) => {
+        const now = new Date().toISOString();
+        setCatalogCourses(
+          (list || []).map((c) => ({
+            id: c.id,
+            code: c.code,
+            title: c.title,
+            credits: Number(c.credits) || 3,
+            department_code: c.departmentCode || "CSE",
+            prerequisite_codes: [],
+            syllabus_url: null,
+            category: (c.category as ExtendedCourse["category"]) || "Core",
+            created_at: now,
+          }))
+        );
+      })
+      .catch(() => {
+        setCatalogCourses([]);
+      });
+  }, []);
+
   // Available batches to configure
   const batches = ["69", "60", "70", "59", "58"];
+
+  const toBatchCourseRecord = (r: Record<string, unknown>, semId: string, batchCode: string): BatchSemesterCourseRecord => {
+    const now = new Date().toISOString();
+    const courseId = String(r.courseId);
+    const code = String(r.courseCode || "");
+    const title = String(r.courseTitle || "");
+    const credits = Number(r.credits) || 3;
+    return {
+      id: String(r.id),
+      semesterId: semId,
+      batch: batchCode,
+      courseId,
+      createdAt: now,
+      createdBy: null,
+      course: {
+        id: courseId,
+        code,
+        title,
+        credits,
+        department_code: "CSE",
+        prerequisite_codes: [],
+        syllabus_url: null,
+        category: "Core",
+        created_at: now,
+      },
+    };
+  };
 
   // Fetch configured courses when batch or semester changes
   const handleBatchOrSemesterChange = async (newSem: string, newBatch: string) => {
@@ -54,10 +98,8 @@ export function AdminBatchCourseStudio({
     setSelectedBatch(newBatch);
     setIsUpdating(true);
     try {
-      const res = await getBatchCoursesAction(newSem, newBatch);
-      if (res.success && res.records) {
-        setConfiguredCourses(res.records);
-      }
+      const list = await adminApi.getBatchCourses(newSem, newBatch);
+      setConfiguredCourses(list.map((r) => toBatchCourseRecord(r, newSem, newBatch)));
     } catch {
       setFeedback({ text: "Failed to reload batch configuration.", type: "warning" });
     } finally {
@@ -70,24 +112,24 @@ export function AdminBatchCourseStudio({
     setIsUpdating(true);
     setFeedback(null);
     try {
-      const res = await addCourseToBatchAction(selectedSemester, selectedBatch, course.id);
-      if (!res.success) {
-        setFeedback({ text: res.error || "Failed to add course to batch.", type: "warning" });
-        return;
-      }
+      await adminApi.addBatchCourse({
+        semesterId: selectedSemester,
+        batch: selectedBatch,
+        courseId: course.id,
+      });
 
       setFeedback({
         text: `Successfully added ${course.code} to Batch ${selectedBatch} course offerings.`,
         type: "success",
       });
 
-      // Refresh list
-      const reload = await getBatchCoursesAction(selectedSemester, selectedBatch);
-      if (reload.success && reload.records) {
-        setConfiguredCourses(reload.records);
-      }
-    } catch {
-      setFeedback({ text: "Server error occurred while configuring course.", type: "warning" });
+      const list = await adminApi.getBatchCourses(selectedSemester, selectedBatch);
+      setConfiguredCourses(list.map((r) => toBatchCourseRecord(r, selectedSemester, selectedBatch)));
+    } catch (err) {
+      setFeedback({
+        text: err instanceof Error ? err.message : "Server error occurred while configuring course.",
+        type: "warning",
+      });
     } finally {
       setIsUpdating(false);
     }
@@ -98,10 +140,9 @@ export function AdminBatchCourseStudio({
     setIsUpdating(true);
     setFeedback(null);
     try {
-      const res = await removeCourseFromBatchAction(selectedSemester, selectedBatch, courseId);
-      if (!res.success) {
-        setFeedback({ text: res.error || "Failed to remove course.", type: "warning" });
-        return;
+      const target = configuredCourses.find((r) => r.courseId === courseId || r.course.id === courseId);
+      if (target) {
+        await adminApi.removeBatchCourse(target.id);
       }
 
       setFeedback({
@@ -109,10 +150,12 @@ export function AdminBatchCourseStudio({
         type: "success",
       });
 
-      // Update state
       setConfiguredCourses((prev) => prev.filter((r) => r.courseId !== courseId && r.course.id !== courseId));
-    } catch {
-      setFeedback({ text: "Server error occurred while removing course.", type: "warning" });
+    } catch (err) {
+      setFeedback({
+        text: err instanceof Error ? err.message : "Server error occurred while removing course.",
+        type: "warning",
+      });
     } finally {
       setIsUpdating(false);
     }
@@ -126,11 +169,11 @@ export function AdminBatchCourseStudio({
   // Catalog filtered for adding
   const catalogFiltered = React.useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
-    return MOCK_COURSES.filter((c) => {
+    return catalogCourses.filter((c) => {
       if (!q) return true;
       return c.code.toLowerCase().includes(q) || c.title.toLowerCase().includes(q);
     });
-  }, [catalogSearch]);
+  }, [catalogCourses, catalogSearch]);
 
   return (
     <div className="space-y-6 text-slate-100 max-w-7xl mx-auto py-2">
@@ -254,7 +297,7 @@ export function AdminBatchCourseStudio({
                   Courses Assigned to Batch {selectedBatch}
                 </h2>
                 <p className="text-[11px] text-[#8e9db2]">
-                  These {configuredCourses.length} courses are the only courses students in Batch {selectedBatch} can enroll in for {ACTIVE_MOCK_SEMESTER_LABEL}.
+                  These {configuredCourses.length} courses are the only courses students in Batch {selectedBatch} can enroll in for the selected semester.
                 </p>
               </div>
               <span className="text-xs font-mono text-emerald-400 font-bold bg-[#0b0f19] px-2 py-0.5 rounded border border-[#1c263c]">

@@ -1,15 +1,19 @@
 import { AppShell } from "@/components/shell/app-shell";
-import { requireAdmin } from "@/lib/auth/roles";
-import { getAllSystemSettings } from "@/lib/settings/system-settings";
 import { AdminAuthSettingsCard } from "@/components/admin/admin-auth-settings-card";
 import { Settings, ShieldCheck } from "lucide-react";
+import { requireBackendAdmin, serverApiGet } from "@/lib/api/server-client";
+import { toAppShellUser, toProfileRow } from "@/lib/api/mappers";
 
 export default async function AdminSettingsPage() {
-  const { user, profile } = await requireAdmin("/admin/settings");
-  const systemSettings = await getAllSystemSettings();
+  const { token, user } = await requireBackendAdmin("/admin/settings");
+  const systemSettings = await serverApiGet<{ emailAuthEnabled: boolean; demoBypassEnabled: boolean }>(
+    "/api/admin/settings",
+    token
+  );
+  const profile = toProfileRow(user);
 
   return (
-    <AppShell user={user} profile={profile}>
+    <AppShell user={toAppShellUser(profile)} profile={profile}>
       <div className="space-y-6 text-slate-100 max-w-5xl mx-auto py-2">
         <div className="bg-[#121827] border border-[#1c263c] rounded-xl p-5 space-y-1">
           <div className="flex items-center gap-2.5">
@@ -26,8 +30,8 @@ export default async function AdminSettingsPage() {
         </div>
 
         <AdminAuthSettingsCard
-          initialEmailAuthEnabled={systemSettings.emailAuthEnabled}
-          initialDemoBypassEnabled={systemSettings.demoBypassEnabled}
+          initialEmailAuthEnabled={systemSettings?.emailAuthEnabled ?? true}
+          initialDemoBypassEnabled={systemSettings?.demoBypassEnabled ?? false}
         />
 
         <div className="rounded-xl border border-[#1c263c] bg-[#121827] p-5 space-y-3 text-xs">
@@ -43,10 +47,8 @@ export default async function AdminSettingsPage() {
               </div>
             </div>
             <div className="rounded-lg border border-[#1c263c] bg-[#0b0f19] p-3">
-              <div className="text-white font-semibold">Row-Level Security (RLS)</div>
-              <div className="font-mono text-emerald-400 mt-1">
-                Enforced on all tables &amp; immutable audit logs
-              </div>
+              <div className="text-white font-semibold">Backend Engine</div>
+              <div className="font-mono text-sky-400 mt-1">Java 21 + Spring Boot 3.4 + Independent PostgreSQL</div>
             </div>
           </div>
         </div>

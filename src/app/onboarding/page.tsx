@@ -2,22 +2,23 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { OnboardingForm } from "@/components/auth/onboarding-form";
-import { requireAuth } from "@/lib/auth/roles";
+import { requireBackendAuth } from "@/lib/api/server-client";
 
 export default async function OnboardingPage() {
-  const { user, profile } = await requireAuth("/onboarding");
+  const { user } = await requireBackendAuth("/onboarding");
 
-  // If returning student has already completed onboarding, proceed to dashboard
-  if (profile?.onboarding_completed) {
+  if (user.role === "admin") {
+    redirect("/admin");
+  }
+  if (user.role === "advisor") {
+    redirect("/advisor");
+  }
+  if (user.onboardingCompleted) {
     redirect("/dashboard");
   }
 
-  const initialFullName =
-    profile?.full_name ||
-    user?.user_metadata?.full_name ||
-    "";
-
-  const initialEmail = user?.email || "";
+  const initialFullName = user.fullName || "";
+  const initialEmail = user.email || "";
 
   return (
     <div className="min-h-screen bg-[#0b0f19] text-slate-100 flex flex-col justify-between p-4 sm:p-6 lg:p-8">

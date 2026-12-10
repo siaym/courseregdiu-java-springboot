@@ -1,0 +1,22 @@
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/courseregdiu}
+    username: ${DATABASE_USERNAME:coursereg_user}
+    password: ${DATABASE_PASSWORD:coursereg_password}
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+app:
+  auth:
+    allow-mock-google: false
+  demo:
+    seed-enabled: false

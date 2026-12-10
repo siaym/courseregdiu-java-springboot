@@ -22,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { deleteRegistrationByAdminAction } from "@/app/admin/actions";
+import { adminApi } from "@/lib/api/admin";
 import type { RegistrationStatus } from "@/types/database";
 
 export interface AdminRegistrationRecord {
@@ -81,18 +81,14 @@ export function AdminRegistrationsView({
     setIsDeleting(true);
     setFeedback(null);
     try {
-      const res = await deleteRegistrationByAdminAction(targetToDelete.id);
-      if (!res.success) {
-        setFeedback({ type: "error", text: res.error || "Failed to remove application." });
-      } else {
-        setRecords((prev) => prev.filter((r) => r.id !== targetToDelete.id));
-        setFeedback({
-          type: "success",
-          text: `Removed registration for ${targetToDelete.studentName} (${targetToDelete.studentDiuId}). Student can now restart registration and Advisor Queue is updated.`,
-        });
-        setTargetToDelete(null);
-        router.refresh();
-      }
+      await adminApi.deleteRegistration(targetToDelete.id);
+      setRecords((prev) => prev.filter((r) => r.id !== targetToDelete.id));
+      setFeedback({
+        type: "success",
+        text: `Removed registration for ${targetToDelete.studentName} (${targetToDelete.studentDiuId}). Student can now restart registration and Advisor Queue is updated.`,
+      });
+      setTargetToDelete(null);
+      router.refresh();
     } catch (err) {
       setFeedback({
         type: "error",

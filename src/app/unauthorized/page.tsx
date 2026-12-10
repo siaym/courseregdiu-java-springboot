@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ShieldAlert, ArrowLeft, LogOut } from "lucide-react";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { clearSession } from "@/app/login/actions";
 
 export default function UnauthorizedPage() {
   return (
@@ -34,15 +33,13 @@ export default function UnauthorizedPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Student Dashboard</span>
           </Link>
-          <form action={clearSession} className="w-full sm:w-auto">
-            <button
-              type="submit"
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors cursor-pointer"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Switch Account</span>
-            </button>
-          </form>
+          <Link
+            href="/login"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Switch Account</span>
+          </Link>
         </CardFooter>
       </Card>
     </div>

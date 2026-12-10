@@ -17,7 +17,7 @@ import {
   BookOpen,
   Calendar,
 } from "lucide-react";
-import { clearSession } from "@/app/login/actions";
+import { logoutFromBackend } from "@/lib/api/auth";
 import type { UserRole } from "@/types/database";
 
 export interface HeaderProps {
@@ -264,15 +264,17 @@ export function Header({
                     <span>My Profile</span>
                   </Link>
 
-                  <form action={clearSession}>
-                    <button
-                      type="submit"
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 transition-colors cursor-pointer text-left"
-                    >
-                      <LogOut className="h-3.5 w-3.5" />
-                      <span>Sign Out</span>
-                    </button>
-                  </form>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await logoutFromBackend();
+                      window.location.href = "/login";
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 transition-colors cursor-pointer text-left"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Sign Out</span>
+                  </button>
                 </div>
               </div>
             )}

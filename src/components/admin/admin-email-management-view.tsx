@@ -15,11 +15,7 @@ import {
   Loader2,
   AlertTriangle,
 } from "lucide-react";
-import {
-  addAlternativeEmailAction,
-  updateAlternativeEmailStatusAction,
-  removeAlternativeEmailAction,
-} from "@/app/admin/actions";
+import { adminApi } from "@/lib/api/admin";
 import type { AuthorizedEmailRow, EmailAuthorizationAuditRow } from "@/lib/mock/data";
 import {
   Dialog,
@@ -125,39 +121,48 @@ export function AdminEmailManagementView({
     setIsSubmitting(true);
     setFormError(null);
 
-    const res = await addAlternativeEmailAction({
-      profileId: selectedStudent.profileId,
-      email: newEmail.trim(),
-      reason: reason.trim(),
-    });
-
-    setIsSubmitting(false);
-
-    if (!res.success) {
-      setFormError(res.error || "Failed to authorize alternative email.");
-      return;
-    }
-
-    if (res.data) {
-      setAuthorizedEmails((prev) => [...prev, res.data as AuthorizedEmailRow]);
+    try {
+      const created = (await adminApi.authorizeEmail({
+        userId: selectedStudent.profileId,
+        email: newEmail.trim(),
+        reason: reason.trim(),
+      })) as Record<string, unknown>;
+      const now = new Date().toISOString();
+      const newRow: AuthorizedEmailRow = {
+        id: String(created.id),
+        profile_id: selectedStudent.profileId,
+        auth_user_id: null,
+        email: newEmail.trim().toLowerCase(),
+        email_type: "alternative_personal",
+        is_active: true,
+        authorized_by: "admin",
+        authorized_at: now,
+        reason: reason.trim(),
+        created_at: now,
+        updated_at: now,
+      };
+      setAuthorizedEmails((prev) => [...prev, newRow]);
       setAuditLog((prev) => [
         {
           id: `audit-${Date.now()}`,
-          authorized_email_id: (res.data as AuthorizedEmailRow).id,
+          authorized_email_id: newRow.id,
           profile_id: selectedStudent.profileId,
-          email: (res.data as AuthorizedEmailRow).email,
+          email: newRow.email,
           action: "AUTHORIZED",
-          actor_id: "admin-registrar-01",
+          actor_id: "admin",
           reason: reason.trim(),
           metadata: { assignedRole: "student", diuId: selectedStudent.diuId },
-          created_at: new Date().toISOString(),
+          created_at: now,
         },
         ...prev,
       ]);
+      setIsAddOpen(false);
+      setToast({ text: `Authorized "${newEmail.trim()}" for ${selectedStudent.fullName}.`, type: "success" });
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to authorize alternative email.");
+    } finally {
+      setIsSubmitting(false);
     }
-
-    setIsAddOpen(false);
-    setToast({ text: `Authorized "${newEmail.trim()}" for ${selectedStudent.fullName}.`, type: "success" });
   };
 
   // Handler: Toggle Active / Inactive
@@ -167,13 +172,8 @@ export function AdminEmailManagementView({
       ? "Administrative reactivation after clearance verification"
       : "Administrative temporary access suspension";
 
-    const res = await updateAlternativeEmailStatusAction({
-      authorizedEmailId: authEmail.id,
-      isActive: nextState,
-      reason: actionReason,
-    });
-
-    if (res.success) {
+    try {
+      await adminApi.toggleEmail(authEmail.id);
       setAuthorizedEmails((prev) =>
         prev.map((item) => (item.id === authEmail.id ? { ...item, is_active: nextState } : item))
       );
@@ -184,7 +184,7 @@ export function AdminEmailManagementView({
           profile_id: authEmail.profile_id,
           email: authEmail.email,
           action: nextState ? "REACTIVATED" : "DEACTIVATED",
-          actor_id: "admin-registrar-01",
+          actor_id: "admin",
           reason: actionReason,
           metadata: { previousState: authEmail.is_active, newState: nextState },
           created_at: new Date().toISOString(),
@@ -195,8 +195,8 @@ export function AdminEmailManagementView({
         text: `Email "${authEmail.email}" is now ${nextState ? "Active" : "Deactivated (Revoked)"}.`,
         type: "success",
       });
-    } else {
-      setToast({ text: res.error || "Failed to update email status.", type: "error" });
+    } catch (err) {
+      setToast({ text: err instanceof Error ? err.message : "Failed to update email status.", type: "error" });
     }
   };
 
@@ -211,12 +211,8 @@ export function AdminEmailManagementView({
   const handleConfirmRemove = async () => {
     if (!selectedAuthEmail) return;
 
-    const res = await removeAlternativeEmailAction({
-      authorizedEmailId: selectedAuthEmail.id,
-      reason: removeReason.trim() || "Administrative removal of alternative email authorization",
-    });
-
-    if (res.success) {
+    try {
+      await adminApi.revokeEmail(selectedAuthEmail.id);
       setAuthorizedEmails((prev) => prev.filter((item) => item.id !== selectedAuthEmail.id));
       setAuditLog((prev) => [
         {
@@ -225,7 +221,7 @@ export function AdminEmailManagementView({
           profile_id: selectedAuthEmail.profile_id,
           email: selectedAuthEmail.email,
           action: "REVOKED",
-          actor_id: "admin-registrar-01",
+          actor_id: "admin",
           reason: removeReason.trim() || "Administrative removal",
           metadata: { revokedRecord: selectedAuthEmail },
           created_at: new Date().toISOString(),
@@ -234,8 +230,8 @@ export function AdminEmailManagementView({
       ]);
       setIsRemoveOpen(false);
       setToast({ text: `Revoked authorization for "${selectedAuthEmail.email}".`, type: "success" });
-    } else {
-      setToast({ text: res.error || "Failed to remove email authorization.", type: "error" });
+    } catch (err) {
+      setToast({ text: err instanceof Error ? err.message : "Failed to remove email authorization.", type: "error" });
     }
   };
 

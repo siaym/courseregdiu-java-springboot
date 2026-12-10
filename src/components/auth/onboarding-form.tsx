@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { GraduationCap, ArrowRight, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { studentOnboardingSchema, type StudentOnboardingInput } from "@/lib/validations/onboarding";
-import { submitStudentOnboarding } from "@/app/onboarding/actions";
+import { completeStudentOnboarding } from "@/lib/api/student";
 
 interface OnboardingFormProps {
   initialFullName?: string;
@@ -41,18 +41,11 @@ export function OnboardingForm({
     setIsSubmitting(true);
 
     try {
-      const result = await submitStudentOnboarding(data);
-
-      if (!result.success) {
-        setIsSubmitting(false);
-        if (result.fieldErrors) {
-          Object.entries(result.fieldErrors).forEach(([field, msg]) => {
-            setError(field as keyof StudentOnboardingInput, { message: msg });
-          });
-        }
-        setServerError(result.error || "Failed to complete onboarding.");
-        return;
-      }
+      await completeStudentOnboarding({
+        fullName: data.fullName,
+        diuId: data.diuId,
+        batch: data.batch,
+      });
 
       setIsSubmitting(false);
       setSuccessNotice(true);

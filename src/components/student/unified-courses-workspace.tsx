@@ -27,10 +27,8 @@ import type {
 } from "@/lib/mock/data";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import {
-  submitStudentRegistration,
-  getBatchCoursesForStudentAction,
-} from "@/app/courses/actions";
+import { submitRegistrationApplication } from "@/lib/api/student";
+import { fetchCourses } from "@/lib/api/courses";
 import type { Database } from "@/types/database";
 import type { PaymentClearanceRecord } from "@/lib/payment/payment-service";
 import {
@@ -693,30 +691,44 @@ export function UnifiedCoursesWorkspace({
     setSectionError(null);
     setLoadingBatchCourses(true);
     try {
-      const res = await getBatchCoursesForStudentAction({
-        semesterId: selectedSemesterId,
-        batch: selectedBatch,
+      const backendCourses = await fetchCourses({
+        semesterId: selectedSemesterId || undefined,
+        batch: selectedBatch || undefined,
+        eligibleOnly: true,
       });
-      if (res.success) {
-        const configured = res.courses || [];
-        setBatchConfiguredCourses(configured);
-        if (configured.length > 0) {
-          setShowFullCatalog(false);
-          setSelectedCourses((prev) => {
-            const existingIds = new Set(prev.map((p) => p.course.id));
-            const additions: SelectedCourseItem[] = [];
-            for (const co of configured) {
-              if (existingIds.has(co.id)) continue;
-              const sec = getCourseSections(co.id, co)[0];
-              if (sec) {
-                additions.push({ course: co, section: sec, courseType: "general" });
-              }
+      const configured: ExtendedCourse[] = backendCourses.map((c) => ({
+        id: c.id,
+        code: c.code,
+        title: c.title,
+        credits: c.credits,
+        department_code: c.departmentCode,
+        prerequisite_codes: [],
+        syllabus_url: null,
+        category: (c.category as ExtendedCourse["category"]) || "Core",
+        theory_credits: c.theoryCredits,
+        lab_credits: c.labCredits,
+        specialization_group: c.specializationGroup,
+        description: c.description,
+        is_active: true,
+        created_at: new Date().toISOString(),
+      }));
+      setBatchConfiguredCourses(configured);
+      if (configured.length > 0) {
+        setShowFullCatalog(false);
+        setSelectedCourses((prev) => {
+          const existingIds = new Set(prev.map((p) => p.course.id));
+          const additions: SelectedCourseItem[] = [];
+          for (const co of configured) {
+            if (existingIds.has(co.id)) continue;
+            const sec = getCourseSections(co.id, co)[0];
+            if (sec) {
+              additions.push({ course: co, section: sec, courseType: "general" });
             }
-            return additions.length > 0 ? [...prev, ...additions] : prev;
-          });
-        } else {
-          setShowFullCatalog(true);
-        }
+          }
+          return additions.length > 0 ? [...prev, ...additions] : prev;
+        });
+      } else {
+        setShowFullCatalog(true);
       }
     } catch {
       // Keep existing pool on transient error
@@ -838,24 +850,28 @@ export function UnifiedCoursesWorkspace({
         isPaid,
       };
 
-      const result = await submitStudentRegistration(payload);
-
-      if (!result.success) {
-        setIsSubmitting(false);
-        setSubmitError(result.error || "Failed to submit course registration application.");
-        return;
-      }
+      const result = await submitRegistrationApplication({
+        semesterId: selectedSemesterId || undefined,
+        previousSection: payload.previousSection,
+        desiredSection: payload.desiredSection,
+        isPaid: payload.isPaid,
+        courses: payload.courses.map((c) => ({
+          courseId: c.courseId,
+          sectionId: c.sectionId,
+          courseType: c.courseType,
+        })),
+      });
 
       setIsSubmitting(false);
       setSubmittedData({
-        registrationId: result.registrationId || `reg-app-${Date.now()}`,
-        referenceId: result.referenceId || `REG-2027-SP-${Math.floor(1000 + Math.random() * 9000)}`,
+        registrationId: result.id,
+        referenceId: result.paymentReference || `REG-2027-SP-${Math.floor(1000 + Math.random() * 9000)}`,
         submittedAt: result.submittedAt || new Date().toISOString(),
       });
       setCurrentStep(4);
-    } catch {
+    } catch (err) {
       setIsSubmitting(false);
-      setSubmitError("Network or server communication error. Please try again.");
+      setSubmitError(err instanceof Error ? err.message : "Network or server communication error. Please try again.");
     }
   };
 

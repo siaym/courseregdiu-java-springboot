@@ -13,7 +13,7 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { toggleEmailAuthAction } from "@/app/login/actions";
+import { adminApi } from "@/lib/api/admin";
 
 interface AdminAuthSettingsCardProps {
   initialEmailAuthEnabled: boolean;
@@ -34,21 +34,14 @@ export function AdminAuthSettingsCard({
     setFeedback(null);
     try {
       const targetState = !emailAuthEnabled;
-      const res = await toggleEmailAuthAction(targetState);
-      if (res.success && res.data) {
-        setEmailAuthEnabled(res.data.enabled);
-        setFeedback({
-          type: "success",
-          message: res.data.enabled
-            ? "Email authentication is now ACTIVE alongside Google OAuth."
-            : "Email authentication has been DISABLED. Google SSO is now exclusively enforced.",
-        });
-      } else {
-        setFeedback({
-          type: "error",
-          message: res.error || "Failed to update email authentication setting.",
-        });
-      }
+      const data = await adminApi.updateSetting("email_auth_enabled", targetState);
+      setEmailAuthEnabled(data.emailAuthEnabled);
+      setFeedback({
+        type: "success",
+        message: data.emailAuthEnabled
+          ? "Email authentication is now ACTIVE alongside Google OAuth."
+          : "Email authentication has been DISABLED. Google SSO is now exclusively enforced.",
+      });
     } catch (err) {
       setFeedback({
         type: "error",

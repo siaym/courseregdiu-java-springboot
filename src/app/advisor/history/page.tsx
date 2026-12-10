@@ -1,24 +1,27 @@
 import { AppShell } from "@/components/shell/app-shell";
-import { requireAdvisor } from "@/lib/auth/roles";
-import { getAdvisorHistoryData } from "@/lib/advisor/review-service";
-import { getActiveSemesterInfo } from "@/lib/student/student-data-service";
 import { AdvisingHistoryView } from "@/components/advisor/advising-history-view";
+import { requireBackendAdvisor, serverApiGet } from "@/lib/api/server-client";
+import { toAdvisorHistoryRecords, toAppShellUser, toProfileRow } from "@/lib/api/mappers";
+import type { BackendAdvisorQueue } from "@/lib/api/advisor";
 
 export default async function AdvisingHistoryPage() {
-  const { user, profile } = await requireAdvisor("/advisor/history");
+  const { token, user } = await requireBackendAdvisor("/advisor/history");
+  const queue = await serverApiGet<BackendAdvisorQueue>("/api/advisor/applications", token);
+  if (!queue) {
+    throw new Error("Unable to load advising history from backend.");
+  }
 
-  const [records, semester] = await Promise.all([
-    getAdvisorHistoryData(profile.id),
-    getActiveSemesterInfo(),
-  ]);
+  const profile = toProfileRow(queue.advisor || user);
+  const records = toAdvisorHistoryRecords(queue);
+  const semLabel = queue.selectedSemester.label;
 
   return (
-    <AppShell user={user} profile={profile} activeSemesterLabel={semester.label}>
-      <AdvisingHistoryView
-        advisorName={profile.full_name}
-        semesterLabel={semester.label}
-        records={records}
-      />
+    <AppShell
+      user={toAppShellUser(profile)}
+      profile={profile}
+      activeSemesterLabel={semLabel}
+    >
+      <AdvisingHistoryView advisorName={profile.full_name} semesterLabel={semLabel} records={records} />
     </AppShell>
   );
 }

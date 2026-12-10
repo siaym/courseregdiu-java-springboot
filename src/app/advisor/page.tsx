@@ -1,21 +1,26 @@
 import { AppShell } from "@/components/shell/app-shell";
-import { requireAdvisor } from "@/lib/auth/roles";
-import { getAdvisorApplicationCenterData } from "@/lib/advisor/queue-service";
 import { AdvisorDashboardView } from "@/components/advisor/advisor-dashboard-view";
+import { requireBackendAdvisor, serverApiGet } from "@/lib/api/server-client";
+import { toAdvisorQueueData, toAppShellUser, toProfileRow } from "@/lib/api/mappers";
+import type { BackendAdvisorQueue } from "@/lib/api/advisor";
 
 export default async function AdvisorPage() {
-  const { user, profile } = await requireAdvisor("/advisor");
+  const { token, user } = await requireBackendAdvisor("/advisor");
+  const queue = await serverApiGet<BackendAdvisorQueue>("/api/advisor/applications", token);
+  if (!queue) {
+    throw new Error("Unable to load advisor dashboard data from backend.");
+  }
 
-  const queueData = await getAdvisorApplicationCenterData({
-    advisorProfileId: profile.id,
-  });
-
-  const semLabel =
-    queueData.selectedSemester.name ||
-    `${queueData.selectedSemester.season.charAt(0).toUpperCase() + queueData.selectedSemester.season.slice(1)} ${queueData.selectedSemester.year}`;
+  const profile = toProfileRow(queue.advisor || user);
+  const queueData = toAdvisorQueueData(queue);
+  const semLabel = queue.selectedSemester.label;
 
   return (
-    <AppShell user={user} profile={profile} activeSemesterLabel={semLabel}>
+    <AppShell
+      user={toAppShellUser(profile)}
+      profile={profile}
+      activeSemesterLabel={semLabel}
+    >
       <AdvisorDashboardView profile={profile} data={queueData} semesterLabel={semLabel} />
     </AppShell>
   );

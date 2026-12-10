@@ -1,26 +1,26 @@
 import Link from "next/link";
 import { AppShell } from "@/components/shell/app-shell";
-import { requireAdvisor, requireAssignedRegistration } from "@/lib/auth/roles";
-import { getAdvisorReviewDetail } from "@/lib/advisor/review-service";
 import { AdvisorReviewView } from "@/components/advisor/advisor-review-view";
 import { AlertCircle, ArrowLeft } from "lucide-react";
+import { requireBackendAdvisor, serverApiGet } from "@/lib/api/server-client";
+import { toAdvisorReviewDetail, toAppShellUser, toProfileRow } from "@/lib/api/mappers";
+import type { BackendRegistrationApplication } from "@/lib/api/student";
 
 interface AdvisorReviewPageProps {
   params: Promise<{ id: string }>;
 }
 
-export default async function AdvisorReviewPage({
-  params,
-}: AdvisorReviewPageProps) {
+export default async function AdvisorReviewPage({ params }: AdvisorReviewPageProps) {
   const { id } = await params;
-  const { user, profile } = await requireAdvisor(`/advisor/review/${id}`);
-  await requireAssignedRegistration(profile, id);
+  const { token, user } = await requireBackendAdvisor(`/advisor/review/${id}`);
+  const app = await serverApiGet<BackendRegistrationApplication>(`/api/advisor/applications/${id}`, token);
 
-  const detail = await getAdvisorReviewDetail(profile.id, profile.role, id);
+  const profile = toProfileRow(user);
+  const detail = app ? toAdvisorReviewDetail(app) : null;
 
   return (
     <AppShell
-      user={user}
+      user={toAppShellUser(profile)}
       profile={profile}
       activeSemesterLabel={detail?.semester.label || "Spring 2027"}
     >
@@ -33,7 +33,7 @@ export default async function AdvisorReviewPage({
           </div>
           <h1 className="text-xl font-bold text-white">Application Not Found</h1>
           <p className="text-xs text-[#8e9db2]">
-            The requested registration application could not be loaded or has been removed.
+            The requested registration application could not be loaded or is not assigned to you.
           </p>
           <Link
             href="/advisor/queue"

@@ -26,7 +26,7 @@ import type {
   StudentRegistrationDetail,
 } from "@/lib/student/student-data-service";
 import type { PaymentClearanceRecord } from "@/lib/payment/payment-service";
-import { withdrawStudentRegistrationAction } from "@/app/student/actions";
+import { withdrawRegistrationApplication } from "@/lib/api/student";
 
 interface RegistrationTrackingViewProps {
   profile: Database["public"]["Tables"]["profiles"]["Row"];
@@ -52,13 +52,9 @@ export function RegistrationTrackingView({
     setIsWithdrawing(true);
     setActionError(null);
     try {
-      const res = await withdrawStudentRegistrationAction(registration.id);
-      if (!res.success) {
-        setActionError(res.error || "Unable to return application to draft.");
-      } else {
-        router.push("/courses");
-        router.refresh();
-      }
+      await withdrawRegistrationApplication(registration.id);
+      router.push("/courses");
+      router.refresh();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Request failed.");
     } finally {

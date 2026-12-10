@@ -1,23 +1,26 @@
 import { AppShell } from "@/components/shell/app-shell";
-import { requireAdmin } from "@/lib/auth/roles";
 import { AdminPaymentClearanceView } from "@/components/admin/admin-payment-clearance-view";
-import {
-  listPaymentClearances,
-  getPaymentAuditTrail,
-} from "@/lib/payment/payment-service";
+import { requireBackendAdmin, serverApiGet } from "@/lib/api/server-client";
+import { toPaymentClearanceRecords } from "@/lib/api/admin-mappers";
+import { toAppShellUser, toProfileRow } from "@/lib/api/mappers";
+import type { AdminDashboardStats } from "@/lib/api/admin";
 
 export default async function AdminPaymentsPage() {
-  const { user, profile } = await requireAdmin("/admin/payments");
+  const { token, user } = await requireBackendAdmin("/admin/payments");
+  const [payments, stats] = await Promise.all([
+    serverApiGet<Array<Record<string, unknown>>>("/api/admin/payments", token),
+    serverApiGet<AdminDashboardStats>("/api/admin/dashboard", token),
+  ]);
 
-  const initialRecords = await listPaymentClearances("sem-spring-2027");
-  const initialAudit = await getPaymentAuditTrail(undefined, "sem-spring-2027");
+  const profile = toProfileRow(user);
+  const semesterId = stats?.activeSemester?.id || "";
 
   return (
-    <AppShell user={user} profile={profile}>
+    <AppShell user={toAppShellUser(profile)} profile={profile}>
       <AdminPaymentClearanceView
-        initialRecords={initialRecords}
-        initialAudit={initialAudit}
-        semesterId="sem-spring-2027"
+        initialRecords={toPaymentClearanceRecords(payments || [])}
+        initialAudit={[]}
+        semesterId={semesterId}
       />
     </AppShell>
   );

@@ -5,10 +5,9 @@ import { useRouter, usePathname } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { signOut } from "@/lib/auth/google";
+import { logoutFromBackend } from "@/lib/api/auth";
 import { LogOut } from "lucide-react";
 import type { UserRole } from "@/types/database";
-import { MOCK_STUDENT_PROFILE, MOCK_ADVISOR_PROFILE } from "@/lib/mock/data";
 
 export interface UserMenuProps {
   user?: {
@@ -33,17 +32,12 @@ export function UserMenu({ user, profile }: UserMenuProps) {
 
   const isAdvisorRoute = pathname?.startsWith("/advisor");
 
-  const effectiveProfile = profile || (isAdvisorRoute ? {
-    full_name: MOCK_ADVISOR_PROFILE.full_name,
-    role: "advisor" as UserRole,
-    diu_id: MOCK_ADVISOR_PROFILE.diu_id,
-    department_code: MOCK_ADVISOR_PROFILE.department_code,
-  } : {
-    full_name: MOCK_STUDENT_PROFILE.full_name,
-    role: "student" as UserRole,
-    diu_id: MOCK_STUDENT_PROFILE.diu_id,
-    department_code: MOCK_STUDENT_PROFILE.department_code,
-  });
+  const effectiveProfile = profile || {
+    full_name: user?.user_metadata?.full_name || "DIU Member",
+    role: (isAdvisorRoute ? "advisor" : "student") as UserRole,
+    diu_id: null,
+    department_code: "CSE",
+  };
 
   const fullName =
     effectiveProfile?.full_name ||
@@ -51,20 +45,20 @@ export function UserMenu({ user, profile }: UserMenuProps) {
     user?.email?.split("@")[0] ||
     "DIU Member";
 
-  const email = user?.email || (isAdvisorRoute ? MOCK_ADVISOR_PROFILE.email : MOCK_STUDENT_PROFILE.email);
+  const email = user?.email || "";
   const role = effectiveProfile?.role || "student";
   const avatarUrl = user?.user_metadata?.avatar_url;
 
   const handleSignOut = async () => {
     try {
       setIsSigningOut(true);
-      await signOut();
-      router.push("/dashboard");
+      await logoutFromBackend();
+      router.push("/login");
       router.refresh();
     } catch (err) {
       console.error("Sign out error:", err);
       setIsSigningOut(false);
-      router.push("/dashboard");
+      router.push("/login");
     }
   };
 
